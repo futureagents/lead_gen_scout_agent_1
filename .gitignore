@@ -39,3 +39,9 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# scout: keys and local tooling
+.env*
+!.env.example
+.claude/settings.local.json
+.playwright-mcp/
