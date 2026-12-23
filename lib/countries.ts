@@ -49,13 +49,20 @@ export function countryName(code: string): string {
   return (KNOWN.has(code) && names.of(code)) || code;
 }
 
-export type CountryOption = { code: string; name: string };
+export type CountryOption = {
+  code: string;
+  name: string;
+  /** Other names people type for it, like "uae". */
+  aliases: string[];
+};
 
 /** Every country, by name. */
 export function countryOptions(): CountryOption[] {
-  return CODES.map((code) => ({ code, name: countryName(code) })).sort((a, b) =>
-    a.name.localeCompare(b.name, "en"),
-  );
+  return CODES.map((code) => ({
+    code,
+    name: countryName(code),
+    aliases: Object.keys(ALIASES).filter((alias) => ALIASES[alias] === code),
+  })).sort((a, b) => a.name.localeCompare(b.name, "en"));
 }
 
 const plain = (text: string) =>

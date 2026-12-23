@@ -13,7 +13,7 @@ export default function AppLayout({ children }: LayoutProps<"/">) {
       <aside className="flex shrink-0 flex-col gap-2 border-b bg-sidebar text-sidebar-foreground md:w-56 md:gap-4 md:border-r md:border-b-0 md:py-2">
         <Link
           href="/dashboard"
-          className="px-4.5 pt-3 text-lg font-semibold md:pt-2"
+          className="px-4.5 pt-3 text-lg font-semibold text-primary md:pt-2"
         >
           Scout
         </Link>

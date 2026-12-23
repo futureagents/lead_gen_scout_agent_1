@@ -4,8 +4,13 @@ import Link from "next/link";
 import { useState } from "react";
 
 import type { BestContact } from "@/components/app/leads/best-contact";
+import {
+  BulkActions,
+  type BulkCosts,
+} from "@/components/app/leads/bulk-actions";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -148,14 +153,17 @@ function ContactCell({ contact }: { contact: BestContact | null }) {
 export function LeadsTable({
   leads,
   total,
+  costs,
 }: {
   leads: LeadListItem[];
   /** How many leads the user has in all. More than `leads` when the list is cut. */
   total: number;
+  costs: BulkCosts;
 }) {
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState<StatusFilter>("all");
   const [band, setBand] = useState<BandFilter>("all");
+  const [checked, setChecked] = useState<ReadonlySet<string>>(new Set());
 
   const wanted = search.trim().toLowerCase();
   const shown = leads.filter(
@@ -164,6 +172,21 @@ export function LeadsTable({
       (band === "all" || (lead.score?.band ?? "none") === band) &&
       lead.name.toLowerCase().includes(wanted),
   );
+  // Only leads on screen count, so no action reaches one the user cannot see.
+  const selected = shown.filter((lead) => checked.has(lead.id));
+  const allSelected = shown.length > 0 && selected.length === shown.length;
+
+  function check(leads: LeadListItem[], on: boolean) {
+    setChecked((before) => {
+      const after = new Set(before);
+      for (const lead of leads) {
+        if (on) after.add(lead.id);
+        else after.delete(lead.id);
+      }
+      return after;
+    });
+  }
+
   const filtered = wanted !== "" || status !== "all" || band !== "all";
 
   return (
@@ -202,6 +225,11 @@ export function LeadsTable({
           ? ` You have ${total} leads. This page shows the newest ${leads.length}, and the search and filters look only at those.`
           : null}
       </p>
+      <BulkActions
+        selected={selected}
+        costs={costs}
+        onClear={() => setChecked(new Set())}
+      />
       {shown.length === 0 ? (
         <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed px-6 py-10 text-center text-sm text-muted-foreground">
           No leads match your search and filters.
@@ -219,64 +247,84 @@ export function LeadsTable({
           </Button>
         </div>
       ) : (
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Business</TableHead>
-              <TableHead>Website</TableHead>
-              <TableHead>Location</TableHead>
-              <TableHead>Source</TableHead>
-              <TableHead>Score</TableHead>
-              <TableHead>Best contact</TableHead>
-              <TableHead>Status</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {shown.map((lead) => (
-              <TableRow key={lead.id}>
-                <TableCell className="max-w-xs min-w-36 font-medium whitespace-normal">
-                  <Link
-                    href={`/leads/${lead.id}`}
-                    className="underline-offset-4 hover:underline"
-                  >
-                    {lead.name}
-                  </Link>
-                </TableCell>
-                <TableCell>
-                  {lead.websiteHref ? (
-                    <a
-                      href={lead.websiteHref}
-                      target="_blank"
-                      rel="noopener noreferrer"
+        <div className="overflow-hidden rounded-xl border bg-card">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead className="w-10 pl-3">
+                  <Checkbox
+                    aria-label="Select all leads shown"
+                    checked={allSelected}
+                    indeterminate={selected.length > 0 && !allSelected}
+                    onCheckedChange={(on) => check(shown, on)}
+                  />
+                </TableHead>
+                <TableHead>Business</TableHead>
+                <TableHead>Website</TableHead>
+                <TableHead>Location</TableHead>
+                <TableHead>Source</TableHead>
+                <TableHead>Score</TableHead>
+                <TableHead>Best contact</TableHead>
+                <TableHead>Status</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {shown.map((lead) => (
+                <TableRow
+                  key={lead.id}
+                  data-state={checked.has(lead.id) ? "selected" : undefined}
+                >
+                  <TableCell className="w-10 pl-3">
+                    <Checkbox
+                      aria-label={`Select ${lead.name}`}
+                      checked={checked.has(lead.id)}
+                      onCheckedChange={(on) => check([lead], on)}
+                    />
+                  </TableCell>
+                  <TableCell className="max-w-xs min-w-36 font-medium whitespace-normal">
+                    <Link
+                      href={`/leads/${lead.id}`}
                       className="underline-offset-4 hover:underline"
                     >
-                      {lead.domain}
-                    </a>
-                  ) : (
-                    lead.domain
-                  )}
-                </TableCell>
-                <TableCell>
-                  {[lead.city, lead.countryName].filter(Boolean).join(", ")}
-                </TableCell>
-                <TableCell>{SOURCE_NAMES[lead.source]}</TableCell>
-                <TableCell>
-                  {lead.score ? (
-                    <Badge variant={BANDS[lead.score.band].variant}>
-                      {BANDS[lead.score.band].name} {lead.score.total}
-                    </Badge>
-                  ) : null}
-                </TableCell>
-                <TableCell>
-                  <ContactCell contact={lead.contact} />
-                </TableCell>
-                <TableCell>
-                  <Badge variant="secondary">{STATUS_NAMES[lead.status]}</Badge>
-                </TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
+                      {lead.name}
+                    </Link>
+                  </TableCell>
+                  <TableCell>
+                    {lead.websiteHref ? (
+                      <a
+                        href={lead.websiteHref}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="underline-offset-4 hover:underline"
+                      >
+                        {lead.domain}
+                      </a>
+                    ) : (
+                      lead.domain
+                    )}
+                  </TableCell>
+                  <TableCell>
+                    {[lead.city, lead.countryName].filter(Boolean).join(", ")}
+                  </TableCell>
+                  <TableCell>{SOURCE_NAMES[lead.source]}</TableCell>
+                  <TableCell>
+                    {lead.score ? (
+                      <Badge variant={BANDS[lead.score.band].variant}>
+                        {BANDS[lead.score.band].name} {lead.score.total}
+                      </Badge>
+                    ) : null}
+                  </TableCell>
+                  <TableCell>
+                    <ContactCell contact={lead.contact} />
+                  </TableCell>
+                  <TableCell>
+                    <Badge variant="outline">{STATUS_NAMES[lead.status]}</Badge>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
       )}
     </div>
   );

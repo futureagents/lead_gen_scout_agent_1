@@ -18,6 +18,7 @@ import {
   TableSkeleton,
 } from "@/components/app/page-parts";
 import { Skeleton } from "@/components/ui/skeleton";
+import { getMission } from "@/lib/agent/missions";
 import { requireUser } from "@/lib/auth";
 import { countryName, countryOptions, matchCountry } from "@/lib/countries";
 import { httpUrl } from "@/lib/leads";
@@ -170,7 +171,14 @@ async function Leads() {
       {scores === null || contacts === null ? (
         <LoadError what="the scores and contacts of your leads" />
       ) : null}
-      <LeadsTable leads={leads} total={count ?? leads.length} />
+      <LeadsTable
+        leads={leads}
+        total={count ?? leads.length}
+        costs={{
+          enrich: getMission("enrich")?.costCapUsd ?? 0,
+          assess: getMission("assess")?.costCapUsd ?? 0,
+        }}
+      />
     </>
   );
 }

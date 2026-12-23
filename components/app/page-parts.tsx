@@ -13,7 +13,7 @@ export function PageHeader({
 }) {
   return (
     <header className="flex flex-col gap-1">
-      <h1 className="text-2xl font-semibold">{title}</h1>
+      <h1 className="text-2xl font-semibold text-primary">{title}</h1>
       <p className="text-sm text-muted-foreground">{description}</p>
     </header>
   );
@@ -32,9 +32,9 @@ export function EmptyState({
   action?: ReactNode;
 }) {
   return (
-    <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed px-6 py-12 text-center">
+    <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed bg-card px-6 py-12 text-center">
       <div className="flex size-10 items-center justify-center rounded-full bg-muted">
-        <Icon className="size-5 text-muted-foreground" aria-hidden="true" />
+        <Icon className="size-5 text-ring" aria-hidden="true" />
       </div>
       <div className="flex flex-col gap-1">
         <h2 className="text-base font-medium">{title}</h2>
