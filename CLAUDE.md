@@ -135,3 +135,43 @@ The full design is in `docs/scout-definition.md` (tools, missions, guardrails). 
 - SerpAPI reviews (`get_reviews`), until the endpoint is tested and added to `docs/api-tests.md`
 - An FX API, keyword stats and suggested keywords
 - Any Supabase MCP or CLI
+
+## Decisions
+
+Set by the user on 20 Dec 2026.
+
+1. **Leads are businesses only.** `LeadInput` fields: `name, website, domain, country, city, niche, source, source_url, phones, emails, linkedin_url, instagram_url, founder_name, founder_linkedin_url, notes`. Opportunities (job posts) are saved separately.
+2. **Cost caps per run (USD):** Demand Watch 0.05, Prospect 0.30, Enrich 0.10 per lead, Assess 0.05 per lead, Draft 0.03, Chat 0.05 per message. Each user also has a daily cost cap, default 2.00. Model prices go in `lib/agent/pricing.ts`.
+3. **Currency:** a fixed rate table in `lib/fx.ts` (USD, INR, EUR, GBP, AUD, CAD, AED, SGD). Save the original amount, the currency and a `usd_equivalent`.
+4. **Alerts:** the model only asks for an alert; code decides. `send_alert` always checks the user's threshold, daily cap and duplicates. Score bands: Hot 70+, Warm 40-69, Cold under 40. Default alert threshold 70.
+5. **Demand sources:** the Freelancer API, plus Firecrawl `web_search` on reddit.com for the past week. No LinkedIn scraping, ever.
+6. **Chat's `query_data`** uses a fixed list of safe, read-only queries run with the user's own login. The model never writes SQL.
+7. **There is no Approvals page.** Telegram buttons are only 👍, 👎 and Open.
+8. **SerpAPI tools stay hidden** when `SERPAPI_API_KEY` is empty.
+9. **Profile fields:** `services, target_niches, target_countries, demand_keywords, booking_link, pagespeed_enabled, alert_threshold, daily_alert_cap, daily_cost_cap_usd, email_alerts_on, telegram_chat_id, whatsapp_number, whatsapp_consent_at, display_currency, demand_watch_interval_minutes`.
+10. **Tables** also include `review_items` (outputs that failed checks) and `jobs` (the work queue).
+11. **Scheduling:** Supabase Cron calls `/api/jobs/run` every minute with a `CRON_SECRET` header. Demand Watch default interval 60 minutes.
+12. **Telegram linking** uses `/start` with a one-time code, and the webhook checks a secret header (`TELEGRAM_WEBHOOK_SECRET`).
+13. **Prospect finds businesses. Enrich does Hunter and ZeroBounce.**
+14. **There is no Supabase connection for Claude.** Claude writes every database change as a numbered SQL file in `supabase/migrations/`, prints the SQL, and the user runs it in the Supabase SQL Editor. Claude never runs SQL itself. `mcp__supabase` is in `permissions.deny` in `.claude/settings.json`.
+15. **Supabase keys use the new names:** `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` and `SUPABASE_SECRET_KEY`.
+16. **Alerts use the Resend test sender and the Twilio WhatsApp Sandbox for now.**
+17. **Draft and Chat are not built in version 1** (see Out Of Scope). Their cost caps, `query_data` rule and `booking_link` apply when they are added.
+18. **`min_budget_usd` stays in the profile, default 0 (no filter).** Demand Watch drops an item only when its `usd_equivalent` is known and below the minimum. Hourly projects, budgets with no rate in `lib/fx.ts` and Reddit posts with no budget are kept.
+19. **Untested API pieces are tested by Claude, not by hand.** The keys in `.env.local` are assumed to work. Before a client is built on an untested call, `npm run test:apis` runs it and the result is added to `docs/api-tests.md`. This covers the Google Jobs link field, Hunter's name fields, Telegram `setWebhook`, SerpAPI's empty-result response and country parameters, and the Firecrawl `location` format outside India.
+20. **Alert requests use words, not bands.** The Assess prompt says "request an alert for a strong match", so a user threshold below 70 still works. Code checks the threshold.
+21. **Prospect target count is at most 50.** Code splits a request into rounds of up to 10 and queues each next round.
+22. **Risky emails (`catch-all`, `unknown`) are saved with a "risky" warning and Hunter's score.** They are never marked usable.
+23. **The Reddit age anchor lives in its own table**, written through a numbered migration like every other table.
+24. **Jobs queue defaults:** a job is claimed with a lock so two calls never take the same one. A job still locked after 10 minutes goes back to the queue. After 3 failed tries it is marked failed and shown on the Review list.
+25. **Sign-in is email and password** through Supabase Auth.
+26. **Thinking effort is `low` for every mission** until a test shows a mission needs more.
+
+Set by the user on 23 Dec 2026 (prompts 4.1 to 4.5). Where these differ from anything above or from `docs/scout-definition.md`, these win.
+
+27. **Prospect searches with Firecrawl `web_search`, not Google Maps.** Its tools are `get_profile, web_search, read_page, already_seen, save_lead`. At most 10 leads per run, with no rounds. It skips directories, listing sites and big chains.
+28. **Demand Watch sends at most the 15 freshest items to the model.** Fixed-price projects under $100 are dropped, or under `min_budget_usd` when that is higher.
+29. **Assess uses one `web_search`** for hiring posts or reviews about slow replies, in place of `search_jobs`. A lead is Hot only when its total is 70+ and Need is 12 or more. Every part of a score needs its own proof link, unless it was skipped.
+30. **`send_alert` is record-only for now.** It runs all the code checks and saves a row in `alerts` with status `would_send`. Nothing is sent.
+31. **Missions start from buttons** through `POST /api/missions/<name>`, which returns the `runId` at once and keeps working in `after()`. The jobs queue and the schedule are not built yet, so a new lead is not enriched or assessed by itself.
+32. **"Do not contact" hides a lead everywhere** (`leads.do_not_contact_at`) and puts its domain on `do_not_contact`.

@@ -41,6 +41,14 @@ Notes from the build:
 - Some Maps results have no `website`, `phone` or `rating`. Every field except `title` is optional. Keep only businesses with a website.
 - Put the city in `q` ("dental clinics in Dubai"). That is the form that was tested.
 
+**Account info** (health check. From the SerpApi docs, which say it is free and does not count toward the monthly quota. Tested 20 Dec 2026 through `npm run test:apis`: it works. `total_searches_left` and `plan_name` are present.)
+
+```bash
+curl -sG "https://serpapi.com/account.json" --data-urlencode "api_key=$SERPAPI_API_KEY"
+# Response (flat): { account_email, account_status, plan_name, searches_per_month, plan_searches_left,
+#   total_searches_left, this_month_usage, ... }. The body also repeats api_key: never log the body.
+```
+
 Not tested yet (test with curl and add the result here before building on it):
 
 - The reviews endpoint (`get_reviews`). Not built in version 1.
@@ -130,6 +138,13 @@ Note from the test: on the homepage the JSON had no emails or phones and a made-
 
 Errors: `{ "success": false, "code": "...", "error": "..." }` (e.g. insufficient_credits 402, SCRAPE_TIMEOUT 408); 429 returns only `error`.
 
+**Credit balance** (health check. From the Firecrawl docs. Tested 20 Dec 2026 through `npm run test:apis`: it works. `data.remainingCredits` is present.)
+
+```bash
+curl -s "https://api.firecrawl.dev/v2/team/credit-usage" -H "Authorization: Bearer $FIRECRAWL_API_KEY"
+# Response: { success, data: { remainingCredits, planCredits, billingPeriodStart, billingPeriodEnd } }
+```
+
 ---
 
 ## Reddit, through Firecrawl search (tested 8 Dec 2026)
@@ -168,6 +183,18 @@ Notes from the test: keyword search is loose (CPA, sales partner, PLC jobs came 
 
 Rules added during the build: drop projects older than 72 hours (`time_submitted`), and keep the source behind `FREELANCER_ENABLED`. Check Freelancer's API terms before a public launch.
 
+**One project by ID** (public, no key, tested 20 Dec 2026)
+
+```bash
+curl -s "https://www.freelancer.com/api/projects/0.1/projects/40875026/?full_description=true"
+# Response: { status: "success", result: { id, title, type, status, description, budget: {minimum, maximum},
+#   currency: {code}, bid_stats: {bid_count}, time_submitted (unix seconds), seo_url, ... } }
+# The project sits directly under .result (the search puts a list under .result.projects).
+# Error: HTTP 4xx with { status: "error", message, error_code }.
+```
+
+Health check: the tested search above with `limit=1`. It is free and needs no key. Run through `npm run test:apis` on 20 Dec 2026: it passed, and the search body also carries `status: "success"`.
+
 ---
 
 ## Hunter (tested)
@@ -184,6 +211,21 @@ curl -s "https://api.hunter.io/v2/domain-search?domain=example-studio.com&api_ke
 
 Note from the test: domain search returned 10 people (Managing Director, Studio Heads, PR, animators, sysadmin). Keep the top 2 decision makers only.
 
+From the Hunter docs on 20 Dec 2026 (the header and the domain search fields are now tested; the extra email finder fields are not):
+
+- The key can go in an `X-API-KEY: <key>` header instead of the URL. Hunter's docs say to keep keys out of URLs, so the app uses the header.
+- Domain search items also carry `first_name`, `last_name`, `seniority`, `department` and `linkedin` (confirmed by a real call on 20 Dec 2026). Each one can be null: in the test 7 of 10 items had a name and position, and generic addresses had none. Keep every one optional.
+- Email finder `.data` also lists `first_name`, `last_name`, `position` and `linkedin_url`. When no email is found, no credit is charged.
+- A domain search counts as one query when it returns at least one result.
+
+**Account info** (health check. The Hunter docs say "This call is free". Tested 20 Dec 2026 through `npm run test:apis`: it works. The `X-API-KEY` header is accepted; `plan_name` and `requests.searches.{used, available}` are present.)
+
+```bash
+curl -s "https://api.hunter.io/v2/account" -H "X-API-KEY: $HUNTER_API_KEY"
+# Response: .data -> { email, plan_name, reset_date,
+#   requests: { searches: {used, available}, verifications: {used, available}, credits: {used, available} } }
+```
+
 ---
 
 ## ZeroBounce (tested)
@@ -197,6 +239,8 @@ curl -s "https://api.zerobounce.net/v2/validate?api_key=$ZEROBOUNCE_API_KEY&emai
 curl -s "https://api.zerobounce.net/v2/getcredits?api_key=$ZEROBOUNCE_API_KEY"
 ```
 
+Health check: `getcredits` (free). Tested 20 Dec 2026 through `npm run test:apis`: it works. The balance is in a `Credits` field.
+
 ---
 
 ## Google PageSpeed Insights (tested)
@@ -205,6 +249,8 @@ curl -s "https://api.zerobounce.net/v2/getcredits?api_key=$ZEROBOUNCE_API_KEY"
 curl -s "https://www.googleapis.com/pagespeedonline/v5/runPagespeed?url=https://www.toolbox-studio.com&strategy=mobile&key=$PAGESPEED_API_KEY"
 # Mobile score 0-100: .lighthouseResult.categories.performance.score * 100
 ```
+
+Health check: this same call (it is free) on `https://example.com`. Tested 20 Dec 2026 through `npm run test:apis`: it works. It took about 7 seconds; a real site takes 10 to 30, so the check keeps a long timeout.
 
 ---
 
@@ -219,6 +265,15 @@ curl -s -X POST "https://api.resend.com/emails" \
 ```
 
 Note: `onboarding@resend.dev` only delivers to the Resend account's own email. Use RESEND_FROM on a verified domain for real users.
+
+**List domains** (health check: sends nothing. From the Resend docs on 20 Dec 2026. Not tested yet.)
+
+```bash
+curl -s "https://api.resend.com/domains?limit=1" -H "Authorization: Bearer $RESEND_API_KEY"
+# Response: { object: "list", has_more, data: [ { id, name, status, created_at, region } ] }
+```
+
+From the Resend errors page: a key that may only send emails answers this call with HTTP 401 and the error name `restricted_api_key` ("This API key is restricted to only send emails."). That key is real and can send, so the health check counts it as working. A wrong key is `validation_error` ("API key is invalid"); a missing one is `missing_api_key`. The docs do not show the error body's field names: record them here after the first real failure.
 
 ---
 
@@ -235,6 +290,15 @@ curl -s -X POST "https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/sendMessage" \
   -d '{"chat_id":"'"$TEST_TELEGRAM_CHAT_ID"'","text":"New lead (score 85)","parse_mode":"HTML",
        "reply_markup":{"inline_keyboard":[[{"text":"👍 Good lead","callback_data":"good:<id>"},{"text":"👎 Not for me","callback_data":"bad:<id>"}],[{"text":"Open","url":"https://example.com"}]]}}'
 # Taps arrive as callback_query (.callback_query.data). Once a webhook is set, getUpdates stops working.
+```
+
+**getMe** (health check: sends nothing. From the Telegram Bot API docs on 20 Dec 2026. Not tested yet.)
+
+```bash
+curl -s "https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/getMe"
+# Response: { ok: true, result: { id, is_bot, first_name, username } }
+# Every Telegram error: { ok: false, error_code, description }
+# The token is part of the URL: never log or show the URL.
 ```
 
 Rules added during the build: link a user with `/start <one-time token>` (the token arrives as the text of the message). Set the webhook with a `secret_token`; Telegram then sends it in the `X-Telegram-Bot-Api-Secret-Token` header on every call, and the app checks it against `TELEGRAM_WEBHOOK_SECRET`. The `setWebhook` call itself was not part of the curl tests: test it and add it here.
@@ -255,6 +319,13 @@ curl -s -X POST "https://api.twilio.com/2010-04-01/Accounts/$TWILIO_ACCOUNT_SID/
 ```
 
 Notes from the test: the Sandbox sender was whatsapp:+17372212163 (not the standard number), so it must come from env. Free-form `Body` failed with 21654 "ContentSid Required"; templates worked. 21604 = empty To. 63015 = phone not joined to the Sandbox. 63016 = outside the 24-hour window.
+
+**Fetch the account** (health check: sends nothing. From the Twilio docs on 20 Dec 2026. Not tested yet.)
+
+```bash
+curl -s "https://api.twilio.com/2010-04-01/Accounts/$TWILIO_ACCOUNT_SID.json" -u "$TWILIO_ACCOUNT_SID:$TWILIO_AUTH_TOKEN"
+# Response: { sid, friendly_name, status, type, ... }
+```
 
 ---
 
@@ -289,3 +360,5 @@ Rules from the Anthropic docs for `claude-haiku-5-5` (not from the curl test; ch
 - Thinking is on by default. Depth is set with `output_config: { effort: "low" | "medium" | "high" }`; the default is `medium`.
 - `strict: true` on a tool (with `additionalProperties: false` and `required` in its schema) guarantees the tool input matches the schema. Still validate with zod.
 - Cost comes from `response.usage` (input and output tokens) times the prices in `lib/agent/pricing.ts`.
+
+**List models** (health check: free, runs no model. Tested 20 Dec 2026 through `npm run test:apis`: it works.) Through the SDK: `client.models.list({ limit: 1 })`, which calls `GET /v1/models`. Each item has an `id`.
